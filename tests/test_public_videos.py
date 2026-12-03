@@ -578,8 +578,11 @@ def test_the_public_profile_announces_the_lent_video_models(monkeypatch):
     # Un modèle à licence restrictive aussi (MiniMax H3, LTX-2.5), complet ici : décision de
     # l'auteur du 29/10/2026 (qui le prête a un avertissement, api/routes/images.lend_warnings)
     monkeypatch.setattr(public_video, "_ready", lambda model: True)
-    videos = [m for m, spec in catalog.MODELS.items() if spec.get("kind") == "video"]
+    # Pas Wan 2.2 TI2V 5B : en 720p seulement, hors des bornes du réseau public
+    videos = [m for m, spec in catalog.MODELS.items()
+              if spec.get("kind") == "video" and m != "wan2.2-ti2v-5b"]
     assert public._models() == ["qwen3.5:9b"] + [public_video.MARKER + m for m in videos]
+    assert "image:wan2.2-ti2v-5b" not in public._models()
     assert "image:minimax-h3" in public._models() and MARKED in public._models()
     assert all(len(public_video.MARKER + m) <= public.MAX_TEXT for m in catalog.MODELS)
 

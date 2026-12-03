@@ -18,9 +18,11 @@ télécharger.
 Chaque modèle a un rang dans son genre (rank, 1 : le plus puissant) : le classement des notes
 d'Artificial Analysis (elo, modèles à poids ouverts, lu le 29/10/2026), puis nos mesures ; et
 la mémoire de carte graphique qu'il demande (vram, en Mio : poids du cœur et calcul ;
-stable-diffusion.cpp place le reste en mémoire vive, « auto-fit »), une estimation à corriger
-par nos mesures. Une variante plus grosse d'un même modèle (variant_of) a le même rang : à rang
-égal, la plus grosse passe d'abord (imaging/ranking.py).
+stable-diffusion.cpp place le reste en mémoire vive, « auto-fit »). Celle de FLUX 3 Image Klein
+et de Wan 2.2 TI2V 5B est mesurée (le pic de nvidia-smi pendant le calcul, le 29/10/2026, sur
+une RTX 4070 portable de 8 Go, dont 7 Go libres, avec master-1027 en Vulkan) ; celle des autres
+est une estimation à corriger par nos mesures. Une variante plus grosse d'un même modèle
+(variant_of) a le même rang : à rang égal, la plus grosse passe d'abord (imaging/ranking.py).
 
 Une licence qui n'est ni Apache ni MIT a un avertissement (notice), lu et accepté avant le
 téléchargement (décision de l'auteur du 29/10/2026 : « chacun est responsable de ses actes ») ;
@@ -63,7 +65,9 @@ FLAGS = {"diffusion": "--diffusion-model", "llm": "--llm", "vae": "--vae", "mode
 # échantillonneur (sampler), décalage (flow_shift) ; pour Wan 2.2 A14B, ceux de l'expert
 # « bruit fort » (high_noise : cfg, steps, -1 : selon la frontière des experts). Ce sont ceux
 # des documents de stable-diffusion.cpp (docs/<modèle>.md) et de ses recettes
-# (examples/server/recipes, relues contre les cartes des éditeurs), version master-1027.
+# (examples/server/recipes, relues contre les cartes des éditeurs), version master-1027. Le
+# décodage d'une vidéo en tuiles (vae_tiling : vae_tiling_params de sd-server, en pixels de
+# l'image), quand nos mesures montrent qu'il le faut.
 
 
 def _file(repo: str, commit: str, path: str, size: int, sha256: str, name: str | None = None):
@@ -123,8 +127,11 @@ MODELS = {
                          "66358cb18bb6b3b1b6675aa412c7a88ef01d228f481184d13668e5201c730a0a"),
             "vae": FLUX2_VAE,
         },
-        # Distillé : 16 pas, sans guidage (docs/flux3.md)
-        "kind": "image", "rank": 1, "elo": 1043, "vram": 8192,
+        # Distillé : 16 pas, sans guidage (docs/flux3.md). Mesuré le 29/10/2026 (RTX 4070
+        # portable, 8 Go) : le cœur sur la carte (3,3 Go), l'encodeur et le décodeur en
+        # mémoire vive ; 5,6 Go de carte au plus, 8,2 Go de mémoire vive pour sd-server ; une
+        # image 1024 × 1024 en 47 à 50 s (2,5 s par pas, décodage 6 s), la première en 72 s
+        "kind": "image", "rank": 1, "elo": 1043, "vram": 5690,
         "steps": 16, "cfg": 1.0, "negative": False, "sampler": "euler",
         "sizes": IMAGE_SIZES, "multiple": 16, "side": [256, 2048], "max_pixels": 1536 * 1536,
     },
@@ -382,7 +389,10 @@ MODELS = {
         "default_negative": WAN_NEGATIVE,
     },
     # Wan 2.2 TI2V 5B (Alibaba, 07/2025) ; Apache-2.0. GGUF de QuantStack, encodeur de Wan 2.1,
-    # son propre décodeur (wan2.2_vae, docs/wan.md) ; 24 images par seconde, jusqu'au 720p
+    # son propre décodeur (wan2.2_vae, docs/wan.md) ; 24 images par seconde, en 720p
+    # seulement (1280 × 704 ou 704 × 1280, la carte du modèle) : en 832 × 480 (essais du
+    # 29/10/2026, même graine), la vidéo sort floue ou en taches de couleur, en 1280 × 704
+    # nette. Ses formats dépassent donc les bornes du réseau public (network/public_video.py)
     "wan2.2-ti2v-5b": {
         "label": "Wan 2.2 TI2V 5B", "label_kind": "imaging_models.kind_video",
         "license": "Apache-2.0",
@@ -398,15 +408,22 @@ MODELS = {
                          "split_files/vae/wan2.2_vae.safetensors", 1409400960,
                          "e40321bd36b9709991dae2530eb4ac303dd168276980d3e9bc4b6e2b75fed156"),
         },
-        # La recette wan22-ti2v-5b de sd-server : guidage 5, décalage 5, 20 pas
-        "kind": "video", "rank": 4, "elo": None, "vram": 12288,
+        # La recette wan22-ti2v-5b de sd-server : guidage 5, décalage 5, 20 pas (ceux
+        # d'Alibaba, qui en fait 50). Mesuré le 29/10/2026 (RTX 4070 portable, 8 Go) : le cœur
+        # (5 Go) ne tient pas sur la carte avec son calcul, il reste en mémoire vive et passe
+        # sur la carte à chaque pas ; 6,7 Go de carte au plus (pic de nvidia-smi)
+        # Décodage en tuiles de 256 × 256 pixels, sur 4 images latentes à la fois : sans elles,
+        # sd-server essaie d'abord de tout décoder d'un coup (22 Go), manque de mémoire, puis
+        # finit en tuiles de 208 × 112, trois à quatre fois plus lent (2 s en 832 × 480 :
+        # 404 s de décodage au lieu d'une centaine), pour la même image
+        "kind": "video", "rank": 4, "elo": None, "vram": 6818,
         "steps": 20, "cfg": 5.0, "negative": True, "fps": 24, "flow_shift": 5.0,
         "sampler": "euler",
-        "sizes": [[832, 480, "imaging_models.size_landscape"],
-                  [480, 832, "imaging_models.size_portrait"],
-                  [640, 640, "imaging_models.size_square"],
-                  [1280, 704, "imaging_models.size_landscape_hd"]],
-        "multiple": 32, "side": [256, 1280], "max_pixels": 1280 * 704,
+        "vae_tiling": {"enabled": True, "temporal_tiling": True, "tile_size_w": 256,
+                       "tile_size_h": 256, "target_overlap": 0.25},
+        "sizes": [[1280, 704, "imaging_models.size_landscape"],
+                  [704, 1280, "imaging_models.size_portrait"]],
+        "multiple": 32, "side": [704, 1280], "max_pixels": 1280 * 704,
         "frame_step": 4, "frame_base": 1, "max_frames": 121, "default_frames": 49,
         "durations": [[25, 1], [49, 2], [73, 3], [121, 5]],
         "default_negative": WAN_NEGATIVE,

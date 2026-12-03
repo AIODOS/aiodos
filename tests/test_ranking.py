@@ -28,6 +28,8 @@ VIDEOS = [m for m, s in catalog.MODELS.items() if s["kind"] == "video"]
 # Les dépôts officiels à accès conditionné (« gated ») : jamais une adresse du catalogue
 GATED = ("black-forest-labs/", "Lightricks/", "MiniMaxAI/", "briaai/", "ideogram-ai/")
 FREE_LICENSES = {"Apache-2.0", "MIT"}
+# La mémoire de carte mesurée (Mio), à la place d'une estimation (imaging/catalog.py)
+MEASURED = {"flux-3-image-klein": 5690, "wan2.2-ti2v-5b": 6818}
 
 
 # ================================================================== le catalogue
@@ -59,7 +61,7 @@ def test_the_catalogue_is_ranked_by_power_with_the_memory_each_model_needs():
         ranks = [catalog.rank(m) for m in genre if not catalog.MODELS[m].get("variant_of")]
         assert len(ranks) == len(set(ranks)) and min(ranks) == 1          # un rang chacun
         for m in genre:
-            assert catalog.vram(m) in (6144, 8192, 12288, 16384, 24576), m
+            assert m in MEASURED or catalog.vram(m) in (6144, 8192, 12288, 16384, 24576), m
             elo = catalog.MODELS[m].get("elo")
             assert elo is None or 800 < elo < 1300
     # Les notes d'Artificial Analysis rangent ceux qui en ont une
@@ -69,6 +71,8 @@ def test_the_catalogue_is_ranked_by_power_with_the_memory_each_model_needs():
     assert variant["variant_of"] == "flux-3-image-klein"
     assert catalog.rank("flux-3-image-klein-q8") == catalog.rank("flux-3-image-klein")
     assert catalog.vram("flux-3-image-klein-q8") > catalog.vram("flux-3-image-klein")
+    # La mémoire mesurée (pic de la carte, RTX 4070 portable de 8 Go, 29/10/2026)
+    assert {m: catalog.vram(m) for m in MEASURED} == MEASURED
     # Z-Image Turbo garde ses fichiers : les machines qui l'ont le gardent
     assert catalog.hashes("z-image-turbo") == sorted([
         "14b375ab4f226bc5378f68f37e899ef3c2242b8541e61e2bc1aff40976086fbd",
@@ -108,7 +112,8 @@ def test_a_restrictive_license_is_shown_with_its_essentials(language):
 
 def test_every_format_and_duration_follows_the_rules_of_its_model():
     """Les formats et les durées proposés passent la vérification d'une demande ; le premier
-    format et la durée par défaut tiennent dans les bornes du réseau public."""
+    format et la durée par défaut tiennent dans les bornes du réseau public (sauf Wan 2.2 TI2V
+    5B, en 720p seulement : il n'est ni prêté ni demandé aux inconnus)."""
     for model_id, spec in catalog.MODELS.items():
         video = spec["kind"] == "video"
         for width, height, _ in spec["sizes"]:
@@ -117,6 +122,10 @@ def test_every_format_and_duration_follows_the_rules_of_its_model():
         if video:
             for frames, _ in spec["durations"]:
                 kind.normalize({"model": model_id, "prompt": "x", "frames": frames})
+        if video and model_id == "wan2.2-ti2v-5b":
+            assert not public_video.lendable(model_id) and not public_imaging.lendable(model_id)
+            assert not any(public_video.fits(spec, w, h) for w, h, _ in spec["sizes"])
+        elif video:
             assert public_video.fits(spec, width, height), model_id
             assert public_video.frames_allowed(spec, spec["default_frames"]), model_id
             assert public_video.lendable(model_id) and not public_imaging.lendable(model_id)
@@ -202,6 +211,31 @@ def test_the_settings_of_each_model_go_to_sd_server():
     assert "high_noise_sample_params" not in ltx
     ti2v = video("wan2.2-ti2v-5b")
     assert (ti2v["fps"], ti2v["sample_params"]["flow_shift"]) == (24, 5.0)
+    # Son décodage en tuiles de 256 pixels (mesuré : trois à quatre fois plus rapide que les
+    # essais de sd-server, qui manque de mémoire avant de découper) ; pas pour les autres
+    assert ti2v["vae_tiling_params"] == {"enabled": True, "temporal_tiling": True,
+                                         "tile_size_w": 256, "tile_size_h": 256,
+                                         "target_overlap": 0.25}
+    assert all("vae_tiling_params" not in video(m) for m in VIDEOS if m != "wan2.2-ti2v-5b")
+    assert "vae_tiling_params" not in image("flux-3-image-klein")
+    ti2v["vae_tiling_params"]["enabled"] = False         # une copie : le catalogue reste
+    assert catalog.model("wan2.2-ti2v-5b")["vae_tiling"]["enabled"] is True
+
+
+def test_wan_2_2_ti2v_5b_is_asked_in_720p_only():
+    """En 832 × 480, Wan 2.2 TI2V 5B rend une vidéo floue ou en taches de couleur (essais du
+    29/10/2026) : seulement 1280 × 704 ou 704 × 1280, comme sa carte le dit."""
+    assert [s[:2] for s in catalog.model("wan2.2-ti2v-5b")["sizes"]] == [[1280, 704],
+                                                                        [704, 1280]]
+    found = kind.normalize({"model": "wan2.2-ti2v-5b", "prompt": "un renard"})
+    assert (found["width"], found["height"], found["frames"]) == (1280, 704, 49)
+    for width, height in ((832, 480), (480, 832), (640, 640), (1280, 1280)):
+        with pytest.raises(ValueError):
+            kind.normalize({"model": "wan2.2-ti2v-5b", "prompt": "un renard",
+                            "width": width, "height": height})
+    assert creations.size_for("wan2.2-ti2v-5b", "portrait") == (704, 1280)
+    assert creations.size_for("wan2.2-ti2v-5b", "square") is None
+    assert creations.frames_for("wan2.2-ti2v-5b", 2) == 49
 
 
 def test_sd_server_gets_an_empty_model_folder_when_it_knows_the_option(monkeypatch, tmp_path):
@@ -514,7 +548,7 @@ def test_the_menu_follows_its_contract(world, monkeypatch, tmp_path):
     assert qwen["download"]["size"] == catalog.total_size("qwen-image-2.1")
     flux = by_id["flux-3-image-klein"]
     assert flux["ready"] is False and flux["where"] == []
-    assert flux["download"]["fits_here"] is True                    # 8 Go, à 512 Mio près
+    assert flux["download"]["fits_here"] is True                    # 5,6 Go mesurés
     zimage = by_id["z-image-turbo"]
     assert zimage["download"] is None and zimage["where"][0] == {"circle": "here",
                                                                  "name": "Ce portable"}
@@ -524,7 +558,7 @@ def test_the_menu_follows_its_contract(world, monkeypatch, tmp_path):
     # La suggestion : le meilleur que cette carte de 8 Go fait tourner, pas encore ici
     assert found["suggest"] == {"model": "flux-3-image-klein", "label": "FLUX 3 Image Klein",
                                 "size": catalog.total_size("flux-3-image-klein"),
-                                "vram": 8192}
+                                "vram": 5690}
     json.dumps(found)                                                  # tel quel en JSON
     monkeypatch.setattr(engine, "folder", lambda: None)               # l'appli Android
     assert ranking.menu("image")["suggest"] is None
@@ -562,9 +596,12 @@ def test_the_suggestion_is_the_best_model_this_card_can_run(monkeypatch):
     monkeypatch.setattr(catalog, "ready", lambda model_id: model_id in here)
     assert ranking.suggest("image", 8188)["model"] == "flux-3-image-klein"
     assert ranking.suggest("image", 12288)["model"] == "flux-3-image-klein-q8"
-    assert ranking.suggest("image", 6144)["model"] == "z-image-turbo"
+    # 5,6 Go mesurés : FLUX 3 Image Klein passe aussi devant Z-Image Turbo sur 6 Go
+    assert ranking.suggest("image", 6144)["model"] == "flux-3-image-klein"
     assert ranking.suggest("image", 4096) is None and ranking.suggest("image", 0) is None
-    assert ranking.suggest("video", 8188)["model"] == "wan2.1-t2v-1.3b"
+    # Wan 2.2 TI2V 5B, 6,7 Go mesurés en 720p : sur une carte de 8 Go, pas de 6
+    assert ranking.suggest("video", 8188)["model"] == "wan2.2-ti2v-5b"
+    assert ranking.suggest("video", 6144) is None
     assert ranking.suggest("video", 24576)["model"] == "minimax-h3"
     here.add("flux-3-image-klein")
     assert ranking.suggest("image", 8188) is None                     # déjà le meilleur ici

@@ -93,7 +93,8 @@ def request_body(params: dict) -> dict:
 
 def video_body(params: dict) -> dict:
     """Le corps de vid_gen ; pour Wan 2.2 A14B, les réglages de l'expert « bruit fort »
-    (high_noise_sample_params ; ses pas à -1 : selon la frontière des experts)."""
+    (high_noise_sample_params ; ses pas à -1 : selon la frontière des experts) ; le décodage
+    en tuiles quand le catalogue le dit (vae_tiling : vae_tiling_params de sd-server)."""
     spec = catalog.model(params["model"])
     sample = _sampling({"sampler": "euler", **spec}, params.get("steps") or spec["steps"],
                        params.get("cfg") or spec["cfg"])
@@ -119,6 +120,8 @@ def video_body(params: dict) -> dict:
             "guidance": {"txt_cfg": float(high.get("cfg") or spec["cfg"])}}
         if high.get("flow_shift"):
             body["high_noise_sample_params"]["flow_shift"] = float(high["flow_shift"])
+    if spec.get("vae_tiling"):
+        body["vae_tiling_params"] = dict(spec["vae_tiling"])
     return body
 
 

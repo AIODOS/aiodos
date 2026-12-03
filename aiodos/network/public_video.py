@@ -106,9 +106,12 @@ FORMAT = "webm"
 # ------------------------------------------------------------- prêter, ou non
 def lendable(model_id) -> bool:
     """Un modèle du catalogue qu'on prête aux inconnus, et qu'on leur demande : une vidéo,
-    licence restrictive comprise depuis le 29/10/2026 (public_imaging.lendable)."""
+    licence restrictive comprise depuis le 29/10/2026 (public_imaging.lendable), dont un des
+    formats tient dans les bornes du réseau public (fits) : pas Wan 2.2 TI2V 5B, qui ne
+    calcule bien qu'en 720p (imaging/catalog.py)."""
     spec = catalog.MODELS.get(str(model_id or ""))
-    return bool(spec) and spec.get("kind") == "video"
+    return bool(spec) and spec.get("kind") == "video" \
+        and any(fits(spec, width, height) for width, height, *_ in spec["sizes"])
 
 
 def max_steps(spec: dict) -> int:
