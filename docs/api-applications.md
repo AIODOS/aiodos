@@ -143,7 +143,8 @@ Les travaux ComfyUI (§ 5.7) ajoutent :
 | 400 | `input_hash_mismatch` | l'empreinte du corps reçu n'est pas celle de l'adresse |
 | 404 | `engine_not_found`, `job_not_found`, `file_not_found`, `input_not_found` | introuvable, ou à une autre appli |
 | 409 | `engine_unavailable` | aucune machine permise n'a ComfyUI ouvert et accordé |
-| 409 | `model_unavailable` | modèles absents (`detail.models` : `[{folder, name}]`) |
+| 409 | `model_unavailable` | modèles absents (`detail.models` : `[{folder, name}]`) ; moteur d'AIODOS : modèle ni sur ce PC ni chez mes machines (`detail.model`), ou inconnu (400) |
+| 403 | `license_required` | moteur d'AIODOS : licence du modèle pas encore acceptée dans AIODOS (`detail.license`, `detail.notice`, § 5.8) |
 | 409 | `model_unresolved`, `model_ambiguous` | jeton `@model:` non déclaré ; même nom dans plusieurs dossiers (`detail.candidates`) |
 | 409 | `job_not_cancellable`, `job_not_pausable` | travail déjà fini |
 | 413 | `graph_too_large`, `input_too_large` | 2 Mo par graphe, 8 Mo et 64 graphes par travail ; 100 Mo par entrée |
@@ -270,6 +271,11 @@ d'`access_token` et `aiodos.upgraded` vaut `true`. Erreurs, statut 400, forme d'
 | `embed` | `/v1/embeddings`, `/api/embed`, `/api/embeddings` |
 | `libraries` | MCP `lister_bibliotheques`, `rechercher_bibliotheques` (bibliothèques choisies à l'accord) |
 | `engines:comfyui` | `/aiodos/v1/engines…`, `/aiodos/v1/inputs/…`, `/aiodos/v1/jobs…`, `/aiodos/v1/files/…` (§ 5.7) ; jamais avec la clé générale |
+| `engines:native` | `GET /aiodos/v1/engines` (le moteur d'AIODOS), `POST /aiodos/v1/jobs` avec `"engine": "native"`, le suivi de ces travaux et leurs fichiers (§ 5.8) ; jamais avec la clé générale |
+
+Le suivi des travaux et des fichiers (`/aiodos/v1/jobs…`, `/aiodos/v1/files/…`) répond à l'un
+ou l'autre droit de moteur ; les entrées (`/aiodos/v1/inputs/…`), le pré-vol
+(`/aiodos/v1/engines/comfyui/plan`) et un travail ComfyUI demandent `engines:comfyui`.
 
 Pour toute clé valide : `info`, `/v1/models`, `/api/tags`, `/aiodos/v1/models` (filtrés selon
 les droits et le lieu), `open`, `access/revoke`. Droit manquant : 403 `scope_denied`. Jamais
@@ -287,7 +293,9 @@ accordables : les réglages, le réseau, le cloud, la gestion des modèles.
 Les travaux ComfyUI (`engines:comfyui`) se calculent par le ComfyUI de ce PC (`here`) et par
 celui de mes machines (`mine`), chacun accordé sur sa machine dans Réglages → Moteurs des
 applications ; une unité ne part que chez une machine qui a ComfyUI et tous ses modèles. Les
-amis et les inconnus viendront ensuite (confirmés à leur arrivée).
+amis et les inconnus viendront ensuite (confirmés à leur arrivée). Les travaux du moteur
+d'AIODOS (`engines:native`) se calculent sur ce PC et mes machines seulement, jamais chez un
+ami : une appli peut y envoyer des fiches et des visages.
 
 Lieu effectif : les cercles accordés à l'appli, resserrés par `X-Aiodos-Where`, et par les
 réglages généraux. Jamais le cloud, quelle que soit la clé. Un modèle hors du lieu permis
@@ -314,11 +322,13 @@ une requête.
 | `POST /v1/chat/completions`, `POST /v1/completions` | oui | `chat` |
 | `POST /v1/embeddings` | oui | `embed` |
 | `/api/*` (forme d'Ollama), `POST /mcp` | oui | `chat`, `embed`, `libraries` |
-| `GET /aiodos/v1/engines`, `POST /aiodos/v1/engines/comfyui/plan` | oui | `engines:comfyui` |
+| `GET /aiodos/v1/engines` | oui | `engines:comfyui` ou `engines:native` (chacun son moteur) |
+| `POST /aiodos/v1/engines/comfyui/plan` | oui | `engines:comfyui` |
 | `HEAD`, `PUT /aiodos/v1/inputs/{sha256}` | oui | `engines:comfyui` |
-| `POST /aiodos/v1/jobs`, `GET /aiodos/v1/jobs`, `GET /aiodos/v1/jobs/{id}`, `…/events`, `…/files` | oui | `engines:comfyui` |
-| `POST /aiodos/v1/jobs/{id}/pause`, `/resume`, `/cancel`, `/retry` ; `DELETE /aiodos/v1/jobs/{id}` ; `POST /aiodos/v1/jobs/pause`, `/resume` | oui | `engines:comfyui` (ses travaux) |
-| `GET /aiodos/v1/files/{id}`, `/content` ; `DELETE /aiodos/v1/files/{id}` ; `POST /aiodos/v1/files/{id}/link` | oui | `engines:comfyui` (ses fichiers) |
+| `POST /aiodos/v1/jobs` | oui | `engines:comfyui`, ou `engines:native` pour `"engine": "native"` |
+| `GET /aiodos/v1/jobs`, `GET /aiodos/v1/jobs/{id}`, `…/events`, `…/files` | oui | un droit de moteur |
+| `POST /aiodos/v1/jobs/{id}/pause`, `/resume`, `/cancel`, `/retry` ; `DELETE /aiodos/v1/jobs/{id}` ; `POST /aiodos/v1/jobs/pause`, `/resume` | oui | un droit de moteur (ses travaux) |
+| `GET /aiodos/v1/files/{id}`, `/content` ; `DELETE /aiodos/v1/files/{id}` ; `POST /aiodos/v1/files/{id}/link` | oui | un droit de moteur (ses fichiers) |
 | `GET /aiodos/v1/links/{jeton}` | non (le jeton) | — |
 
 ### 5.1 `GET /aiodos/v1/info`
@@ -551,6 +561,48 @@ clé : `POST /aiodos/v1/files/{id}/link` `{"ttl": 900, "uses": 3}` → `{"url":
 "http://127.0.0.1:11435/aiodos/v1/links/…", "expires_at", "uses"}`. Une heure et 5 lectures
 au plus (une plage compte pour une lecture) ; le lien meurt aussi avec AIODOS. Il ne se lit
 que depuis ce PC, par un programme : une page web est refusée (`origin_refused`).
+
+### 5.8 Le moteur d'AIODOS (`engines:native`)
+
+Les modèles d'images et de vidéos d'AIODOS lui-même (stable-diffusion.cpp : Wan 2.1 et 2.2,
+MiniMax H3, FLUX…), ceux qu'on télécharge dans Images et vidéos → Modèles, calculés pour
+l'appli sur ce PC ou une de mes machines qui a le modèle aux mêmes empreintes. Même calcul,
+mêmes bornes que les créations d'AIODOS ; seule change la fin : le fichier va à l'appli
+(comme ceux d'un travail ComfyUI, § 5.7), rien n'entre dans la galerie d'AIODOS. Pas d'image
+de départ pour l'instant : une vidéo part de sa description seule.
+
+**Les modèles.** `GET /aiodos/v1/engines` → l'entrée `{"id": "native", "label": "AIODOS",
+"here": {"enabled"}, "machines": {…}, "models": [...]}`, chaque modèle :
+
+```json
+{ "id": "wan2.1-t2v-1.3b", "name": "wan2.1-t2v-1.3b", "label": "Wan 2.1", "label_long": "Wan 2.1 · vidéo", "rank": 5,
+  "kind": "video", "license": "Apache-2.0", "notice": null, "license_accepted": true,
+  "ready_here": true, "steps": 20, "negative": true, "fps": 16,
+  "sizes": [{"width": 832, "height": 480}, {"width": 480, "height": 832}],
+  "multiple": 16, "side": [256, 1280], "max_pixels": 589824,
+  "frames": {"base": 1, "step": 4, "max": 161, "default": 33},
+  "durations": [{"frames": 33, "seconds": 2}, {"frames": 81, "seconds": 5}],
+  "image_to_video": false }
+```
+
+Nombre d'images permis : `base + k × step`, jusqu'à `max`. Un modèle d'images n'a ni `fps`, ni
+`frames`, ni `durations`.
+
+**Le travail.** `POST /aiodos/v1/jobs` → 202, comme un travail ComfyUI :
+
+```json
+{ "engine": "native", "model": "wan2.1-t2v-1.3b", "prompt": "A lighthouse at dusk…",
+  "negative": "blurry", "width": 832, "height": 480, "frames": 81, "steps": 20,
+  "seed": 1201, "count": 2, "label": "PANDORA · Wan 2.1", "client_ref": "pandora:native:5f2c",
+  "priority": "normal" }
+```
+
+`count` (1 à 8) : autant d'unités, graines qui se suivent. Réglages hors des bornes du
+modèle : 400 `invalid_request` (`param`). Une image de départ (`image`, `init_image`) : 400.
+Licence restrictive (MiniMax H3…) pas encore acceptée : 403 `license_required`, son texte
+dans `detail.notice`, que l'appli montre ; elle se lit et s'accepte dans AIODOS, jamais par
+l'API. Suivi, pause, annulation, fichiers : § 5.7. Un fichier rendu est un WebM (vidéo) ou un
+PNG (image), sa fiche porte `"node": "native"` et `"engine": "aiodos:<modèle>"`.
 
 ## 6. Les bibliothèques clientes
 

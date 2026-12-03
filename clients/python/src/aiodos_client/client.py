@@ -32,6 +32,7 @@ from . import engines as _engines
 from . import models as _models
 from . import status as _status
 from .comfy import Comfy
+from .native import Native
 from .inputs import Inputs
 from .jobs import get_job, list_jobs
 from .keystore import Keystore
@@ -103,6 +104,7 @@ class Aiodos:
         self._denied = False
         self._models = {}
         self.comfy = Comfy(self)
+        self.native = Native(self)
         self.inputs = Inputs(self)
 
     def __repr__(self):

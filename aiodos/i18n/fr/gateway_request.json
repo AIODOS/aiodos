@@ -3,6 +3,7 @@
   "scope_embed": "Calculer des embeddings (représenter des textes pour les retrouver), sur ce PC",
   "scope_libraries": "Lire des passages de tes bibliothèques",
   "scope_engines_comfyui": "Faire tourner ses travaux ComfyUI (images, vidéos) sur les machines qui ont ComfyUI (ce PC, tes machines), accordé sur chacune dans Réglages → Moteurs des applications",
+  "scope_engines_native": "Créer des images et des vidéos avec les modèles d'AIODOS (Wan, MiniMax H3, FLUX…), sur ce PC et tes machines ; seuls les modèles dont tu as accepté la licence sont utilisables",
   "circle_here": "Ce PC",
   "circle_mine": "Mes machines",
   "circle_mine_help": "celles que j'ai appairées comme « mes machines »",

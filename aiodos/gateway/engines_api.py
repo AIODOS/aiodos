@@ -9,7 +9,7 @@ from fastapi.responses import JSONResponse
 
 from aiodos import settings
 from aiodos.engines import comfy_client, comfyui, machines
-from aiodos.gateway import errors, scopes
+from aiodos.gateway import errors, native_jobs, scopes
 from aiodos.gateway.errors import ApiError
 from aiodos.i18n import t
 from aiodos.jobs.kinds import engine
@@ -70,9 +70,18 @@ def describe(circles: set) -> dict:
 
 @router.get("/engines")
 async def engines(request: Request):
-    circles = _circles(request)
-    return JSONResponse({"object": "list",
-                         "engines": [await asyncio.to_thread(describe, circles)]})
+    """Les moteurs que l'appli a le droit d'utiliser : ComfyUI (engines:comfyui) et celui
+    d'AIODOS (engines:native, gateway/native_jobs.py)."""
+    found = []
+    context = getattr(request.state, "aiodos_app", None)
+    general = context is not None and context.kind == "general"
+    if general or scopes.has(request, CAPABILITY):
+        found.append(await asyncio.to_thread(describe, _circles(request)))
+    if general or scopes.has(request, native_jobs.CAPABILITY):
+        allowed = scopes.for_request(request, native_jobs.CAPABILITY)
+        circles = set(scopes.CIRCLES) if allowed is None else set(allowed)
+        found.append(await asyncio.to_thread(native_jobs.describe, circles))
+    return JSONResponse({"object": "list", "engines": found})
 
 
 @router.post("/engines/comfyui/plan")
@@ -87,6 +96,9 @@ async def plan(request: Request):
         return errors.response(request.url.path, ApiError(
             "invalid_request", t("gateway_api.json_not_object")), lang)
     try:
+        if not scopes.has(request, CAPABILITY):
+            raise ApiError("scope_denied", t("gateway_access.scope_missing", scope=CAPABILITY),
+                           detail={"scope": CAPABILITY})
         where = scopes.for_job(request, CAPABILITY, body.get("where"))
     except ApiError as exc:
         return errors.response(request.url.path, exc, lang)

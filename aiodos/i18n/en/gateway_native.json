@@ -1,0 +1,8 @@
+{
+  "unknown_model": "AIODOS does not know the model “{model}”.",
+  "license_required": "The licence of {name} has not been accepted in AIODOS yet: read and accept it in AIODOS (Images and videos → Models) before using it from an application.",
+  "no_start_image": "AIODOS's engine cannot start a video from an image yet: describe the scene in the prompt.",
+  "count": "Between 1 and {max} images or videos per job.",
+  "model_not_here": "{name} is not downloaded on this PC: download it in AIODOS (Images and videos → Models), or allow computing on your machines.",
+  "engine_missing": "AIODOS's image and video engine is not installed on this PC: install it in AIODOS (Images and videos)."
+}

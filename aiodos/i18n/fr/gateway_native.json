@@ -1,0 +1,8 @@
+{
+  "unknown_model": "Modèle inconnu d'AIODOS : « {model} ».",
+  "license_required": "La licence de {name} n'est pas encore acceptée dans AIODOS : lis-la et accepte-la dans AIODOS (Images et vidéos → Modèles) avant de l'utiliser depuis une application.",
+  "no_start_image": "Le moteur d'AIODOS ne part pas encore d'une image pour une vidéo : décris la scène dans la consigne.",
+  "count": "Entre 1 et {max} images ou vidéos par travail.",
+  "model_not_here": "{name} n'est pas téléchargé sur ce PC : télécharge-le dans AIODOS (Images et vidéos → Modèles), ou autorise le calcul sur tes machines.",
+  "engine_missing": "Le moteur d'images et de vidéos d'AIODOS n'est pas installé sur ce PC : installe-le dans AIODOS (Images et vidéos)."
+}

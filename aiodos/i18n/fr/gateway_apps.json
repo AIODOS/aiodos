@@ -3,6 +3,7 @@
   "scope_embed": "Embeddings",
   "scope_libraries": "Bibliothèques",
   "scope_engines_comfyui": "ComfyUI",
+  "scope_engines_native": "Modèles d'AIODOS",
   "circle_here": "ce PC",
   "circle_mine": "mes machines",
   "circle_friends": "mes amis",

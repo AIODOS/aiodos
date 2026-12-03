@@ -35,6 +35,8 @@ CODES = {
     "key_revoked": (401, False),
     "key_expired": (401, False),
     "scope_denied": (403, False),
+    # Un modèle d'AIODOS dont la licence n'est pas acceptée (gateway/native_jobs.py)
+    "license_required": (403, False),
     "where_denied": (403, False),
     "apps_closed": (403, False),
     "requests_closed": (403, False),

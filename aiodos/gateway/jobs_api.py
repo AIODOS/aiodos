@@ -16,7 +16,7 @@ from fastapi.responses import JSONResponse, StreamingResponse
 
 from aiodos import db
 from aiodos.engines import comfy_client, comfyui, machines
-from aiodos.gateway import errors, file_store, input_store, scopes
+from aiodos.gateway import errors, file_store, input_store, native_jobs, scopes
 from aiodos.gateway.errors import ApiError
 from aiodos.i18n import t
 from aiodos.jobs import queue
@@ -241,12 +241,22 @@ async def submit(request: Request):
         ref = body.get("client_ref") or request.headers.get("idempotency-key")
         if ref and not body.get("client_ref"):
             body = {**body, "client_ref": str(ref)[:200]}
+        # Le moteur du travail : ComfyUI (par défaut), ou celui d'AIODOS (gateway/native_jobs.py)
+        native = str(body.get("engine") or "comfyui") == "native"
+        capability = native_jobs.CAPABILITY if native else CAPABILITY
+        if not scopes.has(request, capability):
+            raise ApiError("scope_denied", t("gateway_access.scope_missing", scope=capability),
+                           detail={"scope": capability})
         old = await asyncio.to_thread(_existing, context.id, body.get("client_ref"))
         if old is not None:
             return JSONResponse(await asyncio.to_thread(job_object, old), status_code=200)
-        where = scopes.for_job(request, CAPABILITY, body.get("where"))
-        body = {k: v for k, v in body.items() if k != "where"}
-        row = await asyncio.to_thread(_prepare, context.id, body, where)
+        where = scopes.for_job(request, capability, body.get("where"))
+        body = {k: v for k, v in body.items() if k not in ("where", "engine")}
+        if native:
+            row = await asyncio.to_thread(native_jobs.prepare, context.id, body, where,
+                                          MAX_ACTIVE)
+        else:
+            row = await asyncio.to_thread(_prepare, context.id, body, where)
     except ApiError as exc:
         return _fail(request, exc)
     executor = getattr(request.app.state.node, "executor", None)

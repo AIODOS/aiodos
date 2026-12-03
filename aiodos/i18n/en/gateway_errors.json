@@ -32,6 +32,8 @@
   "key_expired_hint": "Reconnect the application, after the user clicks.",
   "scope_denied": "This application lacks this permission in AIODOS.",
   "scope_denied_hint": "Ask for this permission too (connect with it).",
+  "license_required": "This model's licence has not been accepted in AIODOS yet.",
+  "license_required_hint": "Show the licence (detail.notice) and invite the user to accept it in AIODOS, Images and videos → Models.",
   "where_denied": "Compute location refused: wider than this application's access.",
   "where_denied_hint": "Narrow X-Aiodos-Where, or ask for this circle in AIODOS.",
   "apps_closed": "AIODOS is not open to applications.",

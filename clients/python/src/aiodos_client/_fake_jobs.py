@@ -38,7 +38,8 @@ from urllib.parse import unquote
 
 from .inputs import sniff
 
-JOB_FEATURES = ("engines", "engines.comfyui", "jobs", "jobs.pause", "inputs", "files")
+JOB_FEATURES = ("engines", "engines.comfyui", "engines.native", "jobs", "jobs.pause",
+                "inputs", "files")
 SCOPE = "engines:comfyui"
 PREFIXES = ("/aiodos/v1/engines", "/aiodos/v1/inputs/", "/aiodos/v1/jobs", "/aiodos/v1/files/")
 MAX_INPUT = 100 * 1024 * 1024
@@ -125,7 +126,10 @@ def _forbidden(text):
     return None
 
 
-class FakeJobs:
+from ._fake_native import NATIVE_SCOPE, FakeNative  # noqa: E402
+
+
+class FakeJobs(FakeNative):
     """Les travaux ComfyUI de FakeAiodos (voir l'en-tête du module) ; s'appuie sur ce que
     FakeAiodos fournit : _lock, _keyed, _error, _send, _send_json, _chunk, machine,
     features, stream_closed."""
@@ -133,6 +137,7 @@ class FakeJobs:
     def _init_jobs(self, job_delay=0.05, ping_every=5.0):
         self.job_delay = job_delay
         self.ping_every = ping_every
+        self._init_native()
         self.comfyui = True
         self.comfy_models = [dict(m) for m in MODELS]
         self.comfy_circles = ("here", "mine")      # servis aux travaux ComfyUI
@@ -214,8 +219,22 @@ class FakeJobs:
         if feature not in self.features:
             return self._error(h, path, "not_supported",
                                message="Cette version d'AIODOS ne sert pas cette route.")
-        record = self._keyed(h, path, key, SCOPE)
+        record = self._keyed(h, path, key, None)
         if record is None:
+            return None
+        # Un droit de moteur, n'importe lequel ; celui de ComfyUI pour ses routes à lui
+        # (entrées @in:, pré-vol, travaux ComfyUI) — comme gateway/scopes.py d'AIODOS
+        native_job = (path == "/aiodos/v1/jobs" and method == "POST" and isinstance(body, dict)
+                      and body.get("engine") == "native")
+        comfy_only = path.startswith(("/aiodos/v1/inputs/", "/aiodos/v1/engines/")) or (
+            path == "/aiodos/v1/jobs" and method == "POST" and not native_job)
+        needed = NATIVE_SCOPE if native_job else SCOPE if comfy_only else None
+        if needed and needed not in record["scopes"] or not (
+                SCOPE in record["scopes"] or NATIVE_SCOPE in record["scopes"]):
+            needed = needed or SCOPE
+            self._error(h, path, "scope_denied",
+                        message=f"Cette application n'a pas le droit « {needed} » : demande-le "
+                                "dans AIODOS.", detail={"scope": needed})
             return None
         app = record["id"]
         try:
@@ -228,13 +247,20 @@ class FakeJobs:
     def _dispatch(self, h, method, path, query, body, raw, record, app):
         if path == "/aiodos/v1/engines" and method == "GET":
             where = self._where(h, record, {})
-            return self._send_json(h, 200, {"object": "list", "engines": [self._engine(where)]})
+            found = []
+            if SCOPE in record["scopes"]:
+                found.append(self._engine(where))
+            if NATIVE_SCOPE in record["scopes"] and "engines.native" in self.features:
+                found.append(self._native_engine(where))
+            return self._send_json(h, 200, {"object": "list", "engines": found})
         if path == "/aiodos/v1/engines/comfyui/plan" and method == "POST":
             return self._send_json(h, 200, self._plan(h, record, body))
         if path.startswith("/aiodos/v1/inputs/"):
             return self._input(h, method, app, unquote(path[len("/aiodos/v1/inputs/"):]), raw)
         if path == "/aiodos/v1/jobs":
             if method == "POST":
+                if isinstance(body, dict) and body.get("engine") == "native":
+                    return self._native_submit(h, record, body)
                 return self._submit(h, record, body)
             if method == "GET":
                 return self._send_json(h, 200, {"object": "list",
@@ -797,7 +823,8 @@ class FakeJobs:
             unit.update(status="failed", error={"code": code, "message": message})
         else:
             unit["status"] = "done"
-            unit["files"].append(self._output(job, unit))
+            unit["files"].append(self._native_output(job, unit) if job.get("engine") == "native"
+                                 else self._output(job, unit))
         if _queued(job) is None and _running(job) is None and job["finished"] is None:
             job["finished"] = int(time.time())
 
@@ -891,7 +918,7 @@ class FakeJobs:
             message += f" · {running} en cours sur 1 machine"
         stage = "done" if status in FINISHED else ("running" if running else "queued")
         elapsed = int(time.time() - job["started"]) if job["started"] else 0
-        return {"id": job["id"], "object": "aiodos.job", "engine": "comfyui",
+        return {"id": job["id"], "object": "aiodos.job", "engine": job.get("engine", "comfyui"),
                 "label": job["label"], "client_ref": job["client_ref"], "status": status,
                 "pause": ({"when": job["pause_mode"], "pending": running} if job["paused"]
                           else None),

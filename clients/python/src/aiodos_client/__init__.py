@@ -39,9 +39,10 @@ from .files import Downloads, File, FileList  # noqa: E402
 from .jobs import Job, JobEvent, Machine, Progress, Unit  # noqa: E402
 from .keystore import Keystore  # noqa: E402
 from .models import Model, ModelList, Placement  # noqa: E402
+from .native import Native  # noqa: E402
 from .status import Status  # noqa: E402
 
 __all__ = ["API_VERSION", "Access", "AccessRequest", "Aiodos", "AiodosError", "ChatResult",
            "Downloads", "Engine", "EngineList", "EngineModel", "File", "FileList", "Job",
-           "JobEvent", "Keystore", "Machine", "Model", "ModelList", "Placement", "Plan",
+           "JobEvent", "Keystore", "Machine", "Model", "ModelList", "Native", "Placement", "Plan",
            "Progress", "Status", "ToolCall", "Unit", "Vectors", "__version__", "errors"]

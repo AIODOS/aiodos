@@ -97,6 +97,11 @@ class Guard:
                 if needed in scopes.SCOPES and needed not in context.scopes:
                     raise ApiError("scope_denied", t("gateway_access.scope_missing", scope=needed),
                                    detail={"scope": needed})
+                if needed == scopes.ENGINES and not any(s in context.scopes
+                                                        for s in scopes.ENGINE_SCOPES):
+                    first = scopes.ENGINE_SCOPES[0]
+                    raise ApiError("scope_denied", t("gateway_access.scope_missing", scope=first),
+                                   detail={"scope": first})
         except ApiError as exc:
             if exc.status == 401:
                 delay = limits.invalid_delay()

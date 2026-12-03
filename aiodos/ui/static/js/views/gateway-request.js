@@ -19,6 +19,7 @@ const SCOPES = {
   embed: 'gateway_request.scope_embed',
   libraries: 'gateway_request.scope_libraries',
   'engines:comfyui': 'gateway_request.scope_engines_comfyui',
+  'engines:native': 'gateway_request.scope_engines_native',
 };
 const CIRCLES = {                    // [libellé, aide]
   here: ['gateway_request.circle_here', ''],

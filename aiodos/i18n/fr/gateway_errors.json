@@ -32,6 +32,8 @@
   "key_expired_hint": "Reconnecte l'application, après un clic de l'utilisateur.",
   "scope_denied": "Cette application n'a pas ce droit dans AIODOS.",
   "scope_denied_hint": "Demande ce droit en plus (connect avec ce droit).",
+  "license_required": "La licence de ce modèle n'est pas encore acceptée dans AIODOS.",
+  "license_required_hint": "Montre la licence (detail.notice) et invite à l'accepter dans AIODOS, Images et vidéos → Modèles.",
   "where_denied": "Lieu de calcul refusé : plus large que l'accès de cette application.",
   "where_denied_hint": "Resserre X-Aiodos-Where, ou demande ce cercle dans AIODOS.",
   "apps_closed": "AIODOS n'est pas ouvert aux applications.",

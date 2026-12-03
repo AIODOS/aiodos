@@ -13,6 +13,7 @@ import { modal, toast, errorToast, confirmDanger } from '../ui.js';
 const SCOPE_LABELS = {
   chat: 'gateway_apps.scope_chat', embed: 'gateway_apps.scope_embed', libraries: 'gateway_apps.scope_libraries',
   'engines:comfyui': 'gateway_apps.scope_engines_comfyui',
+  'engines:native': 'gateway_apps.scope_engines_native',
 };
 const CIRCLE_LABELS = {
   here: 'gateway_apps.circle_here', mine: 'gateway_apps.circle_mine',
