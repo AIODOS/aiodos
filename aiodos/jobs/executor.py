@@ -39,7 +39,7 @@ import time
 
 import requests
 
-from aiodos.jobs import endgame, leases, pacing, queue, registry
+from aiodos.jobs import endgame, leases, live, pacing, queue, registry
 from aiodos.jobs.models import DEFAULT_SLOTS, GPU_BOUND
 from aiodos.knowledge import embed_model
 from aiodos.node import places, priority
@@ -110,6 +110,8 @@ class Executor:
         self._loop = None
         self._wake = None
         self._task = None
+        # Les pas d'une unité calculée ici (jobs/live.py) : vues d'AIODOS tenues à jour
+        live.bind(self.publish_job)
         self._running = set()
         self._halts = {}                  # unité calculée ici -> (son travail, son arrêt)
         self._last_publish = {}

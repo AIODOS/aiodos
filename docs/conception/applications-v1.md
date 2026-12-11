@@ -1082,7 +1082,7 @@ Un modèle présent seulement sur une de mes machines hors ligne est accepté : 
 - `p_unité = min(0,95 ; temps écoulé / durée habituelle)`. La durée habituelle est la médiane des derniers calculs (`gallery.typical_seconds`, par modèle et par taille).
 - `estimated: true` tant que c'est une estimation par le temps.
 - Sans historique : `percent` et `eta_s` valent `null`, et le message dit « Première vidéo avec ce modèle : durée inconnue ; 1 min 12 écoulée ».
-- **À vérifier** : si sd-server écrit ses pas (« 12/20 ») dans son journal, `progress.py` pourra donner les vrais pas (L4).
+- **Vérifié le 10/12/2026** : sd-server écrit ses pas dans son journal (« 17/20 - 92.25s/it - ETA 04:18 »). `imaging/steps.py` les lit à partir de la position relevée au début du calcul, `jobs/live.py` les range dans l'unité (units.progress : step, steps, eta_s, phase, fraction), et la passerelle en tire `percent`, `eta_s` et la phrase (« pas 17 sur 20 · encore 4 min 18 environ », puis « décodage de la vidéo »). Constat d'origine : une vidéo Wan 2.2 TI2V 5B de 35 min restait à 0 % chez PANDORA comme dans AIODOS (04/12/2026).
 
 **Routes**
 - `GET /aiodos/v1/jobs?active=1&status=&limit=&after=` : les travaux de l'appli seulement (`jobs.owner_app`).

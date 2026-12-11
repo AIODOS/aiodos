@@ -59,7 +59,7 @@ def job_object(row) -> dict:
     files = file_store.for_job(row["id"])
     by_unit = file_store.ids_by_unit(row["id"])
     counts = {"queued": 0, "running": 0, "done": 0, "failed": 0, "cancelled": 0}
-    machines, listed, stages = {}, [], []
+    machines, listed, stages, paced = {}, [], [], []
     for u in units:
         counts[u["status"]] = counts.get(u["status"], 0) + 1
         payload = json.loads(u["payload"])
@@ -73,6 +73,9 @@ def job_object(row) -> dict:
             machine = machine or _machine_name(u["node"], u["place"])
             if progress and progress.get("stage"):
                 stages.append(progress["stage"])
+            steps = queue.unit_steps(progress)      # les pas de sd-server (jobs/live.py)
+            if steps:
+                paced.append(steps)
         if machine:
             entry = machines.setdefault(machine, {"name": machine, "place": u["place"] or "here",
                                                   "running": 0, "done": 0})
@@ -89,6 +92,8 @@ def job_object(row) -> dict:
             # ou null (fini, ou pas encore commencé)
             unit["stage"] = (progress or {}).get("stage") if u["status"] == "running" else (
                 "waiting_machine" if u["status"] == "queued" else None)
+            if u["status"] == "running" and queue.unit_steps(progress):
+                unit["steps"] = queue.unit_steps(progress)
             if u["status"] == "failed" and u["error"]:
                 unit["error"] = _unit_error(u["error"])
             listed.append(unit)
@@ -101,8 +106,15 @@ def job_object(row) -> dict:
         status = "cancelling"
     now = db.now()
     elapsed = int(now - row["started"]) if row["started"] else 0
+    # Une unité qui dit ses pas compte pour sa part faite : une vidéo seule n'est plus à
+    # 0 % pendant toute sa demi-heure de calcul (constat du 04/12/2026, imaging/steps.py)
+    partial = sum(min(0.99, max(0.0, float(s["fraction"]))) for s in paced)
     percent = int(100 * (done + failed) / total) if total else 100
-    message = _message(done, total, running, len(machines), status)
+    if paced and status not in ("completed", "failed", "cancelled"):
+        percent = min(99, int(100 * (done + failed + partial) / total))
+    eta_s = paced[0].get("eta_s") if len(paced) == 1 and status == "in_progress" else None
+    message = _message(done, total, running, len(machines), status,
+                       paced[0] if paced and status == "in_progress" else None)
     return {
         "id": row["public_id"], "object": "aiodos.job", "engine": params.get("engine", "comfyui"),
         "label": row["label"], "client_ref": row["client_ref"], "status": status,
@@ -113,7 +125,7 @@ def job_object(row) -> dict:
         if row["reach"] else [], "where_reason": None,
         "progress": {"total": total, "done": done, "running": running,
                      "queued": counts["queued"], "failed": failed, "percent": percent,
-                     "estimated": True, "elapsed_s": elapsed, "eta_s": None,
+                     "estimated": True, "elapsed_s": elapsed, "eta_s": eta_s,
                      "stage": _stage(stages, status), "machines": list(machines.values()),
                      "message": message},
         "waiting": None, "units": listed, "files": files,
@@ -156,8 +168,22 @@ def _machine_name(node, place=None) -> str:
         return "?"
 
 
-def _message(done, total, running, machines, status) -> str:
-    """L'avancement en une phrase, dans la langue de la requête de l'appli."""
+def _minutes(seconds) -> str:
+    seconds = int(seconds or 0)
+    return f"{seconds // 60} min {seconds % 60:02d}" if seconds >= 60 else f"{seconds} s"
+
+
+def _message(done, total, running, machines, status, steps=None) -> str:
+    """L'avancement en une phrase, dans la langue de la requête de l'appli ; `steps` : les
+    pas de l'unité en calcul, quand sd-server les dit."""
+    if steps and status == "in_progress":
+        if steps.get("phase") == "decoding":
+            return t("gateway_jobs.progress_decoding", done=done, total=total)
+        if steps.get("eta_s"):
+            return t("gateway_jobs.progress_steps_eta", done=done, total=total,
+                     step=steps["step"], steps=steps["steps"], left=_minutes(steps["eta_s"]))
+        return t("gateway_jobs.progress_steps", done=done, total=total, step=steps["step"],
+                 steps=steps["steps"])
     if status == "completed":
         return t("gateway_jobs.progress_done", done=done, total=total)
     if status in ("paused", "pausing"):

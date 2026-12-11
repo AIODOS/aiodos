@@ -29,6 +29,8 @@
   "status_cancelled": "Cancelled",
   "on": "On {who}",
   "since": "for {time}",
+  "steps": "step {step} of {steps}",
+  "decoding": "decoding",
   "about": "about {n}%",
   "about_title": "Estimate: the time elapsed, compared with the usual duration of a fragment of this task ({time}).",
   "doubled_by": "Doubled by {who}",

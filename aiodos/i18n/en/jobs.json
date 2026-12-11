@@ -49,6 +49,8 @@
   "skipped": "{n} skipped",
   "failed": "{n} failed",
   "since": "for {time}",
+  "steps": "step {step} of {steps}",
+  "decoding": "decoding the video",
   "remaining": "~{time} left",
   "took": "in {time}",
   "indexed": "{n} indexed · {chunks} passages",

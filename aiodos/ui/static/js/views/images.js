@@ -4,7 +4,7 @@
 // modèles se gèrent dans Réglages → Modèles (settings-models.js) : ici, un résumé en bas. Au-dessus
 // de la galerie, ComfyUI : ses recettes, mes workflows, et « Créer » (images-comfy.js).
 import { get, post } from '../api.js';
-import { $, h, esc, debounce } from '../dom.js';
+import { $, h, esc, debounce, duration } from '../dom.js';
 import { t } from '../i18n.js';
 import { icon } from '../icons.js';
 import { state, on, emit } from '../state.js';
@@ -131,7 +131,8 @@ function onJobs() {
     const p = (j.kind === 'comfy_create' ? j.params?.creation : j.params) || {};
     const away = Object.entries(j.remote || {}).map(([id, n]) => `${names.get(id) || t('images.another_machine')} (${n})`);
     const where = away.length ? ` · ${esc(t('images.computing_at', { machines: away.join(', ') }))}` : '';
-    const pct = j.total ? Math.floor(100 * (j.done + j.failed) / j.total) : 0;
+    // Les pas de sd-server de l'unité en calcul (jobs/live.py) : la barre avance pendant le calcul
+    const pct = j.total ? Math.min(99, Math.floor(100 * (j.done + j.failed + (j.live?.fraction || 0)) / j.total)) : 0;
     const open = p.conversation_id ? `<button class="icon-btn" data-conv="${p.conversation_id}"
       title="${esc(t('images.open_conversation'))}">${icon('chat')}</button>` : '';
     return `<div class="card img-job">
@@ -152,12 +153,20 @@ function onJobs() {
 }
 
 function waiting(job, params, away) {
+  if (job.status === 'running' && job.live) return stepsText(job.live);
   if (job.status !== 'queued' || away.length) return t('images.running');
   if (job.kind === 'comfy_create') return t('images_comfy.waiting');
   if (job.kind === 'generate_audio') return t('images.waiting_gpu');
   const model = info?.models.find(m => m.id === params.model);
   const here = info?.engine.found && model?.state === 'ready';
   return t(here ? 'images.waiting_gpu' : 'images.waiting_machine');
+}
+
+// Où en est le calcul, d'après les pas de sd-server (imaging/steps.py)
+function stepsText(live) {
+  if (live.phase === 'decoding') return t('images.decoding');
+  if (live.eta_s) return t('images.steps_eta', { step: live.step, steps: live.steps, time: duration(live.eta_s) });
+  return t('images.steps', { step: live.step, steps: live.steps });
 }
 
 // ----------------------------------------------------------------- galerie

@@ -26,7 +26,7 @@ import time
 import requests
 
 from aiodos.i18n import t
-from aiodos.imaging import catalog, engine
+from aiodos.imaging import catalog, engine, steps as _steps
 from aiodos.jobs.registry import Interrupted
 
 log = logging.getLogger("aiodos.images")
@@ -187,19 +187,32 @@ def _webm_of(result: dict) -> dict:
             "fps": int(result.get("fps") or 0)}
 
 
-def image(params: dict, stop=None, waiting=None) -> dict:
+def image(params: dict, stop=None, waiting=None, on_step=None) -> dict:
     """{"png": octets, "seconds": durée du calcul} pour une demande (modèle, consigne,
     graine, taille, pas). Interrupted si `stop` est levé en route, y compris en attendant
-    son tour."""
+    son tour. `on_step(pas)` : chaque nouveau pas écrit par sd-server (imaging/steps.read)."""
     return _in_turn(lambda: _once(params, "img_gen", request_body(params), _png_of, "image",
-                                  stop, waiting), stop)
+                                  stop, waiting, on_step), stop)
 
 
-def video(params: dict, stop=None, waiting=None) -> dict:
+def video(params: dict, stop=None, waiting=None, on_step=None) -> dict:
     """{"webm": octets, "frames", "fps", "seconds"} pour une demande de vidéo (modèle,
-    consigne, graine, taille, nombre d'images, pas)."""
+    consigne, graine, taille, nombre d'images, pas). `on_step` : comme pour image()."""
     return _in_turn(lambda: _once(params, "vid_gen", video_body(params), _webm_of, "video",
-                                  stop, waiting), stop)
+                                  stop, waiting, on_step), stop)
+
+
+def _tell_step(on_step, mark: int, told):
+    """Le pas en cours, s'il a changé depuis le dernier dit (`told`) → le pas dit."""
+    try:
+        now = _steps.read(mark)
+        if now is not None and (told is None or (now["step"], now["phase"]) !=
+                                (told["step"], told["phase"])):
+            on_step(now)
+            return now
+    except Exception as exc:        # l'avancement ne fait jamais échouer le calcul
+        log.debug("Avancement de sd-server illisible : %s", exc)
+    return told
 
 
 def _in_turn(run, stop):
@@ -218,12 +231,14 @@ def _in_turn(run, stop):
 
 
 def _once(params: dict, endpoint: str, body: dict, extract, media: str, stop=None,
-          waiting=None) -> dict:
+          waiting=None, on_step=None) -> dict:
     """media : « image » ou « video », pour ses messages (_TEXTS)."""
     texts = _TEXTS[media]
     base = engine.acquire(params["model"], stop=stop, waiting=waiting)
     began = time.monotonic()
     dropped = texts["during"]
+    # Ce que sd-server écrira dans son journal après ceci est à ce calcul (imaging/steps.py)
+    mark, told = _steps.size(), None
     try:
         _served(base, stop, texts["before"])
         reply = requests.post(f"{base}/sdcpp/v1/{endpoint}", json=body, timeout=30,
@@ -254,6 +269,8 @@ def _once(params: dict, endpoint: str, body: dict, extract, media: str, stop=Non
             if time.monotonic() - began > MAX_SECONDS:
                 _cancel(base, job)
                 raise ImageError(t(texts["slow"], hours=MAX_SECONDS // 3600))
+            if on_step is not None:
+                told = _tell_step(on_step, mark, told)
             if stop is not None:
                 stop.wait(POLL_S)
             else:

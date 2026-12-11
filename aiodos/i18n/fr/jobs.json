@@ -52,6 +52,8 @@
   },
   "failed": "{n} en échec",
   "since": "depuis {time}",
+  "steps": "pas {step} sur {steps}",
+  "decoding": "décodage de la vidéo",
   "remaining": "reste ~{time}",
   "took": "en {time}",
   "indexed": {

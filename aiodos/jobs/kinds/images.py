@@ -175,22 +175,24 @@ def checked(payload) -> dict:
     return found
 
 
-def compute_image(payload, file, options, stop=None):
+def compute_image(payload, file, options, stop=None, on_step=None):
+    """on_step(pas) : chaque pas de sd-server (imaging/steps.py), pour l'avancement."""
     payload = checked(payload)
     # Son arrêt (travail annulé ou supprimé, AIODOS qui s'arrête : jobs/executor.py ; ou la
     # machine qui l'a confiée) interrompt le chargement ou l'image, et l'unité est rendue à
     # la file sans compter d'essai. Appelée sans arrêt (directement), celui d'AIODOS
     halt = stop if stop is not None else pacing.stopping()
+    told = {"on_step": on_step} if on_step is not None else {}
     machine = str(settings.get("node_name") or settings.machine_name())[:80]
     if catalog.is_video(payload["model"]):
-        made = pacing.paced(lambda: generate.video(payload, halt), stop)
+        made = pacing.paced(lambda: generate.video(payload, halt, **told), stop)
         return {"webm": base64.b64encode(made["webm"]).decode("ascii"),
                 "frames": made["frames"], "fps": made["fps"],
                 "seconds": round(made["seconds"], 2), "machine": machine}
     start = _start_image(file, payload) if file else None
     if start is not None:             # retouche : l'image de départ (d'ici, ou reçue)
         payload = {**payload, "init_png": start}
-    made = pacing.paced(lambda: generate.image(payload, halt), stop)
+    made = pacing.paced(lambda: generate.image(payload, halt, **told), stop)
     return {"png": base64.b64encode(made["png"]).decode("ascii"),
             "seconds": round(made["seconds"], 2), "machine": machine}
 

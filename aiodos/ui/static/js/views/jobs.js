@@ -163,9 +163,12 @@ function processedOf(j) {
   return j.done + j.skipped + j.failed;
 }
 
+// La part faite des unités en calcul qui disent leurs pas (jobs/live.py, sd-server)
+const liveOf = j => (j.status === 'running' && j.live?.fraction) || 0;
+
 function widths(j) {
   const pct = n => (j.total ? (100 * n / j.total).toFixed(2) : 0);
-  return [pct(j.done), pct(j.skipped), pct(j.failed)];
+  return [pct(j.done + liveOf(j)), pct(j.skipped), pct(j.failed)];
 }
 
 // Ce qui bouge sans changer la structure : la barre, le pourcentage, le détail
@@ -173,7 +176,7 @@ function update(r, j) {
   const el = r.el;
   el.querySelectorAll('.bar i').forEach((bar, i) => { bar.style.width = `${widths(j)[i]}%`; });
   el.querySelector('.job-pct').textContent = j.total
-    ? t('jobs.percent', { n: Math.floor(100 * processedOf(j) / j.total) }) : '';
+    ? t('jobs.percent', { n: Math.min(processedOf(j) >= j.total ? 100 : 99, Math.floor(100 * (processedOf(j) + liveOf(j)) / j.total)) }) : '';
   // Chaque partie n'est réécrite que si elle a changé : un texte sélectionné reste sélectionné
   for (const [part, html] of [['facts', facts(j)], ['notes', notes(j)]]) {
     if (r[part] === html) continue;
@@ -316,7 +319,10 @@ function facts(j) {
   if (j.status === 'running' && j.started) {
     const elapsed = Date.now() / 1000 - j.started;
     time.push(esc(t('jobs.since', { time: duration(elapsed) })));
-    if (processed > 0 && processed < j.total) {
+    if (j.live && j.live.phase === 'decoding') time.push(esc(t('jobs.decoding')));
+    else if (j.live) time.push(esc(t('jobs.steps', { step: j.live.step, steps: j.live.steps })));
+    if (j.live?.eta_s && j.total === 1) time.push(esc(t('jobs.remaining', { time: duration(j.live.eta_s) })));
+    else if (processed > 0 && processed < j.total) {
       time.push(esc(t('jobs.remaining', { time: duration(elapsed / processed * (j.total - processed)) })));
     }
   } else if (j.finished && j.started) {

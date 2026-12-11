@@ -41,6 +41,8 @@
   "status_cancelled": "Annulée",
   "on": "Sur {who}",
   "since": "depuis {time}",
+  "steps": "pas {step} sur {steps}",
+  "decoding": "décodage",
   "about": "environ {n} %",
   "about_title": "Estimation : le temps écoulé, comparé à la durée habituelle d’un fragment de cette tâche ({time}).",
   "doubled_by": "Doublée par {who}",

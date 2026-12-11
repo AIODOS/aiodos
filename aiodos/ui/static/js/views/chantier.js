@@ -79,7 +79,10 @@ const signature = j => [j.status, j.done, j.skipped, j.failed, j.local, JSON.str
   j.copies || 0, JSON.stringify(j.copies_remote || {})].join('|');
 
 // L'avancement estimé : le temps écoulé comparé à la durée habituelle (jobs/chantier.py)
-function about(elapsed, typical) {
+function about(elapsed, typical, steps) {
+  // Les pas de sd-server, quand l'unité les dit (jobs/live.py) : mieux qu'une estimation
+  if (steps && steps.phase === 'decoding') return esc(t('chantier.decoding'));
+  if (steps) return esc(t('chantier.steps', { step: steps.step, steps: steps.steps }));
   const usual = time(typical);
   if (!usual || usual <= 0) return '';
   const n = Math.floor(100 * Math.min(0.95, Math.max(0, elapsed) / usual));
@@ -101,7 +104,7 @@ function details(u, now) {
     const started = time(u.started);
     lines.push(line([esc(t('chantier.on', { who: who(u.machine) })),
       started !== null ? esc(t('chantier.since', { time: duration(now - started) })) : '',
-      started !== null ? about(now - started, u.typical) : '', stage(u.stage)]));
+      started !== null ? about(now - started, u.typical, u.steps) : '', stage(u.stage)]));
     for (const c of Array.isArray(u.copies) ? u.copies : []) {
       const since = time(c.started);
       lines.push(line([`${icon('copy')}${esc(t('chantier.doubled_by', { who: who(c.machine) }))}`,

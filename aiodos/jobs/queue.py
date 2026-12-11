@@ -402,6 +402,9 @@ def _summary(row, remote, local, names=None, copies=None) -> dict:
     doubled = (copies or {}).get(job["id"]) or {}
     job["copies"] = doubled.get("n", 0)
     job["copies_remote"] = doubled.get("remote", {})
+    # Les pas des unités en calcul ici qui les disent (jobs/live.py) : la part faite en plus
+    # des unités finies, pour les barres des vues Images et Tâches
+    job["live"] = live_progress(job["id"]) if job["status"] == RUNNING else None
     # Le titre, écrit à la création dans la langue d'alors (title), et sa clé (title_t) :
     # l'interface le traduit dans la sienne (jobs.js, jobTitle)
     lazy_title = job["result"].pop("_title", None)
@@ -415,6 +418,30 @@ def _summary(row, remote, local, names=None, copies=None) -> dict:
     from aiodos.knowledge import embed_model
     job["blocked"] = embed_model.job_note(job["kind"], job["status"])
     return job
+
+
+def unit_steps(progress) -> dict | None:
+    """Les pas d'une unité (units.progress, jobs/live.py), ou None s'ils ne sont pas connus."""
+    try:
+        found = json.loads(progress) if isinstance(progress, str) else progress
+    except ValueError:
+        return None
+    if not isinstance(found, dict) or not isinstance(found.get("steps"), int)             or not isinstance(found.get("fraction"), (int, float)):
+        return None
+    return {k: found.get(k) for k in ("step", "steps", "s_per_step", "eta_s", "phase",
+                                      "fraction")}
+
+
+def live_progress(job_id) -> dict | None:
+    """{"fraction" : la somme des parts faites des unités en calcul qui disent leurs pas,
+    "step", "steps", "eta_s", "phase" : ceux de la première} ; None sans aucune."""
+    found = [s for s in (unit_steps(r["progress"]) for r in db.query(
+        "SELECT progress FROM units WHERE job_id=? AND status=? AND progress IS NOT NULL "
+        "ORDER BY id", (job_id, RUNNING))) if s]
+    if not found:
+        return None
+    return {**found[0], "fraction": round(sum(min(0.99, max(0.0, float(s["fraction"])))
+                                              for s in found), 4)}
 
 
 def _app_names(ids) -> dict:

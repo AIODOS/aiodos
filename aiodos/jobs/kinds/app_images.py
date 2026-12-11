@@ -139,9 +139,18 @@ def expand(unit, here: bool = True, fresh: bool = True) -> dict:
 
 
 def compute(payload, file, options, stop=None):
-    """Le calcul d'une création d'AIODOS (images.compute_image), sans « local »."""
+    """Le calcul d'une création d'AIODOS (images.compute_image), sans « local ». Sur ce PC,
+    chaque pas de sd-server va dans l'unité (units.progress : la passerelle en tire le
+    pourcentage de l'appli) et dans la vue Images et la vue Tâches (jobs/live.py)."""
     clean = {k: v for k, v in payload.items() if k != "local"}
-    return images.compute_image(clean, file, options, stop)
+    local = payload.get("local") or {}
+    on_step = None
+    if local.get("unit_id"):
+        from aiodos.jobs import live
+
+        def on_step(step):
+            live.step(local["unit_id"], local.get("job_id"), step)
+    return images.compute_image(clean, file, options, stop, on_step=on_step)
 
 
 def validate(payload, output):

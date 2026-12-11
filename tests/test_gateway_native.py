@@ -33,9 +33,13 @@ def node(tmp_path, monkeypatch):
     monkeypatch.setattr(images_engine, "folder", lambda: tmp_path / "sdcpp")
     monkeypatch.setattr(catalog, "ready", lambda model_id: model_id in catalog.MODELS)
     made = []
+    hold = {}                               # « step » : un pas annoncé, puis attendre « go »
 
-    def video(payload, halt=None):
+    def video(payload, halt=None, on_step=None):
         made.append(dict(payload))
+        if hold and on_step is not None:
+            on_step(hold["step"])
+            hold["go"].wait(10)
         return {"webm": FAKE_WEBM, "frames": payload["frames"], "fps": 16, "seconds": 0.2}
 
     monkeypatch.setattr(generate, "video", video)
@@ -48,6 +52,7 @@ def node(tmp_path, monkeypatch):
             access_flow._hooks["approval_ui"] = True
             found = Node(ui, port, ollama)
             found.made = made
+            found.hold = hold
             yield found
 
 
@@ -134,3 +139,37 @@ def test_bad_requests_and_rights(node):
     assert refused.json()["error"]["aiodos"]["detail"]["scope"] == "engines:native"
     engines = node.call("GET", "/aiodos/v1/engines", key=other).json()["engines"]
     assert [e["id"] for e in engines] == ["comfyui"]
+
+
+def test_a_long_video_tells_its_steps_to_the_app(node):
+    """Constat du 04/12/2026 : une vidéo Wan de 35 min restait à 0 % chez l'appli. Les pas de
+    sd-server (imaging/steps.py) passent par l'unité : pourcentage, temps restant, phrase."""
+    import threading
+    key = node.connect(NATIVE)
+    node.hold.update(step={"step": 17, "steps": 20, "s_per_step": 92.25, "eta_s": 258,
+                           "phase": "sampling", "fraction": 0.7225},
+                     go=threading.Event())
+    body = {"engine": "native", "model": WAN, "prompt": "Un phare sous la brume",
+            "frames": 17, "seed": 3, "label": "Plan long"}
+    job = node.call("POST", "/aiodos/v1/jobs", key=key, json=body).json()
+    try:
+        deadline, seen = time.time() + 20, None
+        while time.time() < deadline:
+            seen = node.call("GET", f"/aiodos/v1/jobs/{job['id']}", key=key).json()
+            if seen["progress"]["percent"]:
+                break
+            time.sleep(0.1)
+        progress = seen["progress"]
+        assert progress["percent"] == 72 and progress["eta_s"] == 258, progress
+        assert "17" in progress["message"] and "20" in progress["message"]
+        assert seen["units"][0]["steps"]["step"] == 17
+        # La vue Tâches d'AIODOS : la part faite dans le résumé du travail
+        listed = node.ui.get("/api/jobs", headers={"X-Aiodos-Token": TOKEN}).json()
+        mine = [j for j in (listed.get("jobs") if isinstance(listed, dict) else listed)
+                if j.get("live")]
+        assert mine and mine[0]["live"]["fraction"] == 0.7225
+    finally:
+        node.hold["go"].set()
+    done = wait_for(node, key, job["id"])
+    assert done["status"] == "completed" and done["progress"]["percent"] == 100
+    assert done["progress"]["eta_s"] is None

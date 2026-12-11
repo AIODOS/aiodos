@@ -3,6 +3,9 @@
   "progress_paused": "{done} sur {total} · en pause",
   "progress_cancelled": "{done} sur {total} · annulé",
   "progress": "{done} sur {total}",
+  "progress_steps": "{done} sur {total} · pas {step} sur {steps}",
+  "progress_steps_eta": "{done} sur {total} · pas {step} sur {steps} · encore {left} environ",
+  "progress_decoding": "{done} sur {total} · décodage de la vidéo",
   "progress_running": {
     "one": "{done} sur {total} · {running} en cours sur {n} machine",
     "other": "{done} sur {total} · {running} en cours sur {n} machines"

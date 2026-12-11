@@ -27,7 +27,7 @@ import statistics
 import time
 
 from aiodos import db
-from aiodos.jobs import endgame
+from aiodos.jobs import endgame, queue
 from aiodos.jobs.models import DONE, FAILED, QUEUED, RUNNING, SKIPPED
 from aiodos.network import peers, places_seen
 
@@ -151,6 +151,9 @@ def view(job_id, me: str, here: dict | None = None) -> dict | None:
             stage = _stage(r["progress"])
             if stage:
                 unit["stage"] = stage
+            steps = queue.unit_steps(r["progress"])     # les pas de sd-server (jobs/live.py)
+            if steps:
+                unit["steps"] = steps
             working(unit["machine"], "units")
             unit["copies"] = []
             for c in copies.get(r["id"], []):
